@@ -42,16 +42,48 @@
     </div>`;
 
   const backdrop = document.getElementById('modal-backdrop');
-  const openConnect = () => backdrop.classList.add('open');
-  const closeConnect = () => backdrop.classList.remove('open');
-  document.querySelectorAll('[data-connect]').forEach(el => el.addEventListener('click', e => { e.preventDefault(); openConnect(); }));
-  document.getElementById('close-modal').addEventListener('click', closeConnect);
-  backdrop.addEventListener('click', e => { if(e.target === backdrop) closeConnect(); });
-  document.addEventListener('keydown', e => { if(e.key === 'Escape') closeConnect(); });
-
   const menuToggle = document.getElementById('menu-toggle');
   const mobileMenu = document.getElementById('mobile-menu');
-  if(menuToggle) menuToggle.addEventListener('click', () => mobileMenu.classList.toggle('open'));
+  const closeButton = document.getElementById('close-modal');
+  let previousFocus;
+  function setMenu(open) {
+    mobileMenu.classList.toggle('open', open);
+    menuToggle.setAttribute('aria-expanded', String(open));
+    menuToggle.setAttribute('aria-label', open ? 'Close navigation' : 'Open navigation');
+  }
+  menuToggle.setAttribute('aria-controls', 'mobile-menu');
+  setMenu(false);
+  menuToggle.addEventListener('click', () => setMenu(!mobileMenu.classList.contains('open')));
+  backdrop.inert = true;
+  const openConnect = () => {
+    previousFocus = document.activeElement;
+    setMenu(false);
+    backdrop.inert = false;
+    backdrop.classList.add('open');
+    closeButton.focus();
+  };
+  const closeConnect = () => {
+    backdrop.classList.remove('open');
+    backdrop.inert = true;
+    previousFocus?.focus();
+  };
+  document.querySelectorAll('[data-connect]').forEach(el => el.addEventListener('click', e => { e.preventDefault(); openConnect(); }));
+  closeButton.addEventListener('click', closeConnect);
+  backdrop.addEventListener('click', e => { if(e.target === backdrop) closeConnect(); });
+  document.addEventListener('keydown', e => {
+    if (backdrop.classList.contains('open')) {
+      if (e.key === 'Escape') closeConnect();
+      if (e.key === 'Tab') {
+        const controls = backdrop.querySelectorAll('button, a[href]');
+        const first = controls[0], last = controls[controls.length - 1];
+        if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+        else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+      }
+    } else if (e.key === 'Escape' && mobileMenu.classList.contains('open')) {
+      setMenu(false);
+      menuToggle.focus();
+    }
+  });
 
   // Matrix background: intentionally restrained so the content remains readable.
   const canvas = document.getElementById('matrix');
@@ -59,7 +91,7 @@
   const chars = '010101010101010101';
   let w=0,h=0,columns=[],fontSize=14,raf=0;
   function resizeMatrix(){
-    if(!canvas) return;
+    if(!ctx) return;
     const dpr=Math.min(window.devicePixelRatio||1,2);
     w=window.innerWidth; h=window.innerHeight;
     canvas.width=w*dpr; canvas.height=h*dpr; canvas.style.width=w+'px'; canvas.style.height=h+'px';
@@ -67,7 +99,7 @@
     const count=Math.ceil(w/fontSize); columns=Array.from({length:count},()=>Math.random()*-80);
   }
   function matrixFrame(){
-    if(!canvas) return;
+    if(!ctx) return;
     ctx.fillStyle='rgba(2,6,3,.12)';ctx.fillRect(0,0,w,h);ctx.font=fontSize+'px JetBrains Mono, monospace';
     columns.forEach((y,i)=>{const x=i*fontSize;const ch=chars[(Math.random()*chars.length)|0];const bright=Math.random()>.93;
       ctx.fillStyle=bright?'rgba(180,255,214,.42)':'rgba(32,255,138,.19)';ctx.fillText(ch,x,y*fontSize);
@@ -78,8 +110,12 @@
   resizeMatrix(); window.addEventListener('resize',resizeMatrix,{passive:true}); matrixFrame();
 
   // Reveal + scroll depth. Cards respond to their distance from the viewport center.
-  const observer=new IntersectionObserver(entries=>entries.forEach(entry=>{if(entry.isIntersecting)entry.target.classList.add('in')}),{threshold:.12});
-  document.querySelectorAll('.reveal').forEach(el=>observer.observe(el));
+  if ('IntersectionObserver' in window) {
+    const observer=new IntersectionObserver(entries=>entries.forEach(entry=>{if(entry.isIntersecting)entry.target.classList.add('in')}),{threshold:.12});
+    document.querySelectorAll('.reveal').forEach(el=>observer.observe(el));
+  } else {
+    document.querySelectorAll('.reveal').forEach(el=>el.classList.add('in'));
+  }
 
   let ticking=false;
   function depthFrame(){
@@ -102,7 +138,7 @@
       const cmd=raw.trim().toLowerCase(); if(!cmd)return;
       print('guest@g-tech:~$ '+raw,'green');
       if(cmd==='help') print('commands: help · about · projects · certifications · connect · clear');
-      else if(cmd==='about'){print('G-TECH / GoodluckTimothy');print('Profile details are ready to be populated from the client brief.','dim')}
+      else if(cmd==='about'){print('G-TECH / GoodluckTimothy');print('Opening profile…','dim');setTimeout(()=>location.href='about.html',250)}
       else if(cmd==='projects'){print('Opening project archive…','dim');setTimeout(()=>location.href='projects.html',250)}
       else if(cmd==='certifications'){print('Opening credentials…','dim');setTimeout(()=>location.href='certifications.html',250)}
       else if(cmd==='connect'){openConnect()}
